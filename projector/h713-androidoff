@@ -1,0 +1,21 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-2.0-only
+# Copyright (C) 2026 smj-0712
+"""h713-androidoff - finish an Android "Power Off" that ended up in Linux.
+
+Android asks for power off with RTC GP2 = 2 and a reset. Normally the stock boot chain sees that word and turns the
+projector off. If the first stage is already the Linux one, Linux starts instead and the word is still there: then
+power off here. Only a safety net; h713-androidoff.service runs it early in every start.
+"""
+import mmap
+import os
+import subprocess
+import time
+
+f = os.open(os.environ.get("H713_OS_MEM", "/dev/mem"), os.O_RDWR | os.O_SYNC)
+m = memoryview(mmap.mmap(f, 4096, offset=0x07090000)).cast("I")
+if m[0x108 // 4] == 2:
+    m[0x108 // 4] = 0
+    time.sleep(1)
+    if m[0x108 // 4] == 0:              # never power off while the word sticks, or every start would do it again
+        subprocess.run(["systemctl", "--no-block", "poweroff"])

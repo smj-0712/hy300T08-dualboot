@@ -1,0 +1,11 @@
+[Unit]
+Description=Turn off after Android "Power Off" (hy300T08-dualboot)
+DefaultDependencies=no
+Before=sysinit.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/h713-androidoff
+
+[Install]
+WantedBy=sysinit.target

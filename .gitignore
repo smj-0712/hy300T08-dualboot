@@ -1,0 +1,17 @@
+# dumps, backups and boot files: they hold keys, MAC addresses and vendor firmware
+*.img
+*.img.*
+*.raw
+*.bin
+*.zst
+*.fit
+/t08-dual/
+/backup/
+/dual/
+sunxi-fel
+
+# logs of a real projector show its addresses
+*.log
+
+__pycache__/
+*.pyc
