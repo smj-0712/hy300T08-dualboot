@@ -2,9 +2,9 @@
 # SPDX-License-Identifier: GPL-2.0-only
 # Copyright (C) 2026 smj-0712
 """What starts when, on a model: h713-os writes the real environment into it, and the vendor's own command line code runs
-that environment (vendor_uboot.c). Called by run.sh.
+that environment (vendor_uboot.c). The Android apps take part with their own code too (AppCli.java). Called by run.sh.
 
-usage: boot_sim.py FOLDER      FOLDER holds the compiled vendor_uboot
+usage: boot_sim.py FOLDER      FOLDER holds the compiled vendor_uboot and, if there is a Java compiler, AppCli.class
 
 Modelled here, as docs/how-it-works.md describes them: the boot ROM, the stock standby (RTC GP2), the power gate of the
 Linux U-Boot (RTC GP5), and what Android does to the RTC when it restarts or turns off.
@@ -20,7 +20,7 @@ WORK = sys.argv[1]
 TOOLS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "projector")
 EMMC, MEM = os.path.join(WORK, "emmc.img"), os.path.join(WORK, "mem")
 RUN1, KEY, OFF = 0x52554E31, 0xF, 2         # GP5 of a running Linux; GP2 after the power key; GP2 for "turn off"
-ACTIVE, FALLBACK, NEXT, COPY = 16, 256, 14464, 14528
+ACTIVE, FALLBACK, NEXT, COPY, SETTING = 16, 256, 14464, 14528, 14592
 SPL, BOOT0 = first_stage("linux"), first_stage("android")
 ENV = dict(os.environ, H713_OS_DEV=EMMC, H713_OS_MEM=MEM, TMPDIR=WORK, PATH=WORK + "/bin:" + os.environ["PATH"], PYTHONDONTWRITEBYTECODE="1")
 passed = 0
@@ -110,6 +110,18 @@ def tool(*args):
     if p.returncode:
         sys.exit("h713-os %s: %s%s" % (" ".join(args), p.stdout, p.stderr))
     return p.stdout.strip()
+
+
+class Apps:
+    """app("linux") is a tap on the Linux app, up to its restart; app("after android") a choice in the Dual boot app."""
+
+    def __init__(self):
+        self.p = subprocess.Popen(["java", "-cp", WORK, "AppCli", EMMC], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+
+    def __call__(self, line):
+        self.p.stdin.write(line + "\n")
+        self.p.stdin.flush()
+        return self.p.stdout.readline().strip()
 
 
 def check(what, got, want):
@@ -216,4 +228,99 @@ for cut in range(65):
     if waits not in ("stock standby", "linux gate") or then != "linux":
         sys.exit("power lost after %d sectors: %s, %s" % (cut, waits, then))
 check("power lost after any of the 64 sectors of the write back: Linux with the key", then, "linux")
+
+# ---- the setting for what comes after Android
+p.linux()
+check("nothing set: Linux after Android", "after Android : Linux" in tool("status"), True)
+check("h713-os after android", (tool("after", "android"), "after Android : Android" in tool("status")), ("after Android: Android", True))
+check("  Android, and Android again when it restarts", (to_android(), p.android_restart()), ("android", "android"))
+check("  off and on: Android", (p.android_off(), p.power_key()), ("stock standby", "android"))
+check("  mains lost: Android with the key", (p.plug_pulled(), p.power_key()), ("stock standby", "android"))
+tool("linux")
+p.power_key()
+check("  it lasts: the next h713-os android does the same", (to_android(), p.android_restart()), ("android", "android"))
+tool("linux")
+p.power_key()
+check("h713-os after linux: Linux comes again", (tool("after", "linux"), to_android(), p.android_restart()), ("after Android: Linux", "android", "linux"))
+write(SETTING, b"something else".ljust(S, b"\0"))
+refused = subprocess.run([sys.executable, TOOLS + "/h713-os", "after", "android"], env=ENV, capture_output=True, text=True)
+check("something else in the place of the setting: not overwritten, counts as Linux", (refused.returncode, read(SETTING, 1)[:14], "after Android : Linux" in tool("status")),
+      (1, b"something else", True))
+write(SETTING, bytes(S))
+
+# ---- the Android apps
+if not os.path.exists(WORK + "/AppCli.class"):
+    print("boot logic: all %d checks passed; the Android apps were left out, because there is no javac" % passed)
+    sys.exit(0)
+app = Apps()
+FINE = "installed: true, after Android: %s, starts next: %s, way back: true, saved boot0: true, saved SPL: true"
+to_android()
+check("the apps see the same", app("state"), FINE % ("LINUX", "LINUX"))
+check("Linux app: writes nothing, Linux starts without the key", (app("linux"), p.android_restart()), ("starts alone", "linux"))
+to_android()
+check("Dual boot app, Android: writes only \"next\" and the setting", (app("after android"), app("state")), ("14464+64 14592+1 set", FINE % ("ANDROID", "ANDROID")))
+check("  restart, off and on: Android", (p.android_restart(), p.android_off(), p.power_key()), ("android", "stock standby", "android"))
+check("  Linux app: writes only \"next\", Linux starts without the key", (app("linux"), p.android_restart()), ("14464+64 starts alone", "linux"))
+check("  h713-os knows the setting", "after Android : Android" in tool("status"), True)
+check("  and follows it: Android stays again", (to_android(), app("state"), p.android_restart()), ("android", FINE % ("ANDROID", "ANDROID"), "android"))
+check("  the same choice again writes nothing", app("after android"), "set")
+check("Dual boot app, Linux: Linux comes again", (app("after linux"), p.android_restart()), ("14464+64 14592+1 set", "linux"))
+tool("after", "android")
+to_android()
+write(NEXT, SPL)
+check("an h713-os that does not know the setting: the app shows the difference", app("state"), FINE % ("ANDROID", "LINUX"))
+check("  and the same choice again puts it right", (app("after android"), p.android_restart()), ("14464+64 set", "android"))
+app("after linux")
+p.android_restart()
+
+tool("auto", "off")
+to_android()
+check("auto off: the Dual boot app sees it and changes nothing", (app("state"), app("after android")),
+      ((FINE % ("LINUX", "ANDROID")).replace("back: true", "back: false"), "refused: the automatic way back is off"))
+check("  Linux app: Linux", (app("linux"), p.android_restart()), ("16+64 may wait for the key", "linux"))
+to_android()
+p.plug_pulled()
+p.power_key()
+check("  after a power cut Linux waits for one press of the key", (app("linux"), p.android_restart(), p.power_key()), ("16+64 may wait for the key", "linux gate", "linux"))
+tool("auto", "on")
+to_android(fault="noclear")
+check("Android runs with the first stage of Linux: the Dual boot app puts the stock one back", (p.first_stage(), app("after android"), p.android_restart()),
+      ("linux", "14464+64 16+64 14592+1 set", "android"))
+app("after linux")
+for lba, data, name in ((COPY, SPL, "Linux SPL (LBA 14528)"), (FALLBACK, BOOT0, "stock boot0 (LBA 256)")):
+    write(lba + 7, b"damaged")
+    check("damaged %s: the apps change nothing" % name, (app("linux"), app("after android")), ("refused: the saved %s is damaged" % name,) * 2)
+    write(lba, data)
+write(SETTING, b"something else")
+check("something else in the place of the setting: the app does not overwrite it", app("after android"), "refused: LBA 14592 is in use for something else")
+write(SETTING, bytes(S))
+
+for start, action, sectors in (("linux", "after android", 65), ("android", "after linux", 65), ("android", "linux", 64)):
+    ends = set()
+    for cut in range(sectors + 1):
+        p.linux()
+        tool("after", start)
+        if to_android() != "android":
+            sys.exit("power cut test does not work")
+        app("cut %d %s" % (cut, action))
+        waits, then = p.plug_pulled(), p.power_key()
+        if waits != "stock standby" or then not in ("linux", "android"):
+            sys.exit("%s, power lost after %d sectors: %s, %s" % (action, cut, waits, then))
+        ends.add(then)
+        if then == "android":               # whatever is left behind, the apps have to be able to put it right
+            app("after linux")
+            if p.android_restart() != "linux":
+                sys.exit("%s, power lost after %d sectors: no way to Linux" % (action, cut))
+    check("power lost after any sector of \"%s\": something starts, and the apps still work" % action, ends <= {"linux", "android"}, True)
+tool("after", "linux")
+
+blank = os.path.join(WORK, "blank.img")
+with open(blank, "wb") as f:
+    f.truncate(DISK * S)
+EMMC, dual = blank, EMMC
+app = Apps()
+check("a device without the dual boot: the apps see that and change nothing", (app("state").split(",")[0], app("linux")[:7], app("after android")[:7]),
+      ("installed: false", "refused", "refused"))
+with open(blank, "rb") as f:
+    check("  nothing was written", any(any(get(f, lba, 128)) for lba in (0, 256, 14464, 14528, 14592)), False)
 print("boot logic: all %d checks passed" % passed)

@@ -36,16 +36,29 @@ h713-os auto off
 h713-os android
 ```
 
-이렇게 해서 안드로이드가 켜지면 리눅스로 돌아올 때는 [`to-linux.sh`](../projector/to-linux.sh)를 씁니다. `h713-os auto on`으로 다시 켤
+이렇게 해서 안드로이드가 켜지면 리눅스로 돌아올 때는 Linux 앱이나 [`to-linux.sh`](../projector/to-linux.sh)를 씁니다. `h713-os auto on`으로 다시 켤
 수 있습니다.
 
-**다시 시작했는데 또 안드로이드가 켜집니다.** `h713-os android --stay`나 `h713-os auto off`를 썼다면 그것이 정상이고, `to-linux.sh`로
-돌아옵니다. 아니라면 한 번 더 다시 시작해 보세요. 그래도 안 되면 PC에서 `switch linux`를 쓰세요.
+**다시 시작했는데 또 안드로이드가 켜집니다.** 설정이 안드로이드이면(Dual boot 앱, `h713-os status`에 `after Android : Android`) 정상입니다.
+Linux 앱을 열거나 리눅스로 바꾸세요. `h713-os android --stay`나 `h713-os auto off`를 쓴 뒤에도 정상이고, Linux 앱이나 `to-linux.sh`로
+돌아옵니다. 둘 다 아니라면 한 번 더 다시 시작해 보세요. 그래도 안 되면 PC에서 `switch linux`를 쓰세요.
+
+**설정이 안드로이드인데 안드로이드가 켜지지 않습니다.** 리눅스로 자동으로 돌아오지 않습니다. eMMC를 연결하고 1.6 이상의 스크립트로
+`sudo python3 t08dual.py switch linux`를 실행하세요. 설정도 리눅스로 되돌립니다.
+
+**리눅스에 다녀오면 설정이 풀립니다.** 리눅스의 `h713-os`가 앱보다 옛 버전입니다. [`projector/h713-os`](../projector/h713-os)로
+바꾸세요.
+
+**앱에 부트로더 보관본이 손상됐다고 나옵니다.** 이때는 아무것도 쓰지 않습니다. 리눅스에서 `h713-os status`로 확인하세요. 고치려면
+eMMC를 연결하고 `write`를 다시 실행합니다. 그러면 안드로이드는 비워지고 리눅스는 백업 때로 돌아갑니다.
+
+**`adb install`이 `INSTALL_FAILED_UPDATE_INCOMPATIBLE`이라고 합니다.** 설치된 앱이 다른 키로 서명됐습니다.
+`adb uninstall com.smj0712.hy300t08.dualboot`(Linux 앱은 `...dualboot.linux`)로 지우고 다시 설치하세요.
 
 **`to-linux.sh`가 `write refused`라고 합니다.** 안드로이드가 ADB 셸에서 eMMC에 쓰는 것을 막은 것입니다. 바뀐 것은 없으니 PC에서
 `switch linux`를 쓰세요.
 
-**`to-linux.sh`를 실행한 뒤 화면이 계속 어둡습니다.** 전원 버튼을 한 번 누르세요. 리눅스 부트로더는 이것이 재시작이었는지 알 수
+**Linux 앱이나 `to-linux.sh`를 쓴 뒤 화면이 계속 어둡습니다.** 전원 버튼을 한 번 누르세요. 리눅스 부트로더는 이것이 재시작이었는지 알 수
 없어서 버튼을 기다립니다.
 
 **리눅스 로그에 `Timed out waiting for device ... hy310-keys`가 나옵니다.** 정상입니다. 듀얼부팅에는 그 파티션이 없어서 리눅스가

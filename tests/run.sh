@@ -3,7 +3,7 @@
 # Copyright (C) 2026 smj-0712
 # All tests, on model files in a temporary folder. They need no projector and touch none.
 #
-#   bash tests/run.sh             the boot logic. Needs python3, gcc and the network; about 10 seconds
+#   bash tests/run.sh             the boot logic. Needs python3, gcc and the network, and javac for the apps; under a minute
 #   sudo bash tests/run.sh all    the installation as well. Needs root, e2fsprogs 1.47, f2fs-tools and 12 GB free; some minutes
 #
 # TMPDIR says where the temporary folder goes (default /var/tmp). Without a network see vendor_parts.py.
@@ -21,6 +21,9 @@ fi
 mkdir "$work/boot" "$work/install"
 python3 vendor_parts.py "$work/boot"
 gcc -std=gnu11 -O1 -Wall -I "$work/boot" -o "$work/boot/vendor_uboot" vendor_uboot.c
+if command -v javac >/dev/null; then
+	javac -encoding UTF-8 -d "$work/boot" AppCli.java ../android/shared/src/com/smj0712/hy300t08/dualboot/Boot.java
+fi
 python3 boot_sim.py "$work/boot"
 if [ "${1:-}" = all ]; then
 	python3 install_test.py "$work/install"

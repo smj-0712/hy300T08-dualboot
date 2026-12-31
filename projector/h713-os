@@ -3,15 +3,17 @@
 # Copyright (C) 2026 smj-0712
 """h713-os - choose what the projector starts next (only for the dual boot layout made by t08dual.py).
 
-  h713-os status            what is set now
-  h713-os android           restart into Android; the start after that is Linux again
-  h713-os android --stay    restart into Android and stay there until it is changed back
-  h713-os linux             Linux next (takes "android" back)
-  h713-os auto off|on       the automatic way back to Linux (edits the stock U-Boot environment)
-  --no-reboot               only set it, do not restart
+  h713-os status                what is set now
+  h713-os android               restart into Android
+  h713-os linux                 Linux next (takes "android" back)
+  h713-os after linux|android   what comes after Android, when it is restarted or turned off: the setting of the
+                                Dual boot app. Without it Linux comes
+  h713-os android --stay        restart into Android and stay there until changed back, whatever the setting says
+  h713-os auto off|on           the automatic way back to Linux (edits the stock U-Boot environment)
+  --no-reboot                   only set it, do not restart
 
 If Android hangs while starting, or Linux comes straight back: h713-os auto off, then h713-os android.
-With the automatic way back off, to-linux.sh in Android is the way back.
+With the automatic way back off, the Linux app or to-linux.sh in Android is the way back.
 """
 import argparse
 import fcntl
@@ -28,6 +30,10 @@ MEM = os.environ.get("H713_OS_MEM", "/dev/mem")
 SECT, N = 512, 64
 ACTIVE, BOOT0, NEXT, SPL = 16, 256, 14464, 14528
 ENVS = (("env_a", 204800), ("env_b", 205312))
+# The setting for what comes after Android: one sector with one of these two, or empty, which means Linux. It is kept
+# here because "next" cannot hold it: the Linux app has to put the SPL there to get out of Android. Boot.java has the same.
+AFTER = 14592
+WORD = {k: ("h713-os after=%s\n" % k).encode().ljust(SECT, b"\0") for k in ("linux", "android")}
 
 # The stock U-Boot environment without and with the way back. docs/how-it-works.md explains every variable;
 # t08dual.py writes the same strings and refuses to build when the two files differ.
@@ -72,6 +78,17 @@ def put(fd, lba, data):
         if read(fd, lba, len(data) // SECT) == data:
             return
     sys.exit("error: LBA %d reads back differently. Do not cut the power; run h713-os linux again." % lba)
+
+
+def after(fd):
+    return "android" if read(fd, AFTER, 1) == WORD["android"] else "linux"
+
+
+def after_set(fd, what):
+    now = read(fd, AFTER, 1)
+    if any(now) and now not in WORD.values():
+        sys.exit("error: LBA %d is in use for something else. Nothing changed." % AFTER)
+    put(fd, AFTER, WORD[what])
 
 
 def env_load(fd, lba):
@@ -130,32 +147,38 @@ def skip_standby():
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("what", choices=("status", "android", "linux", "auto"))
-    ap.add_argument("value", nargs="?", choices=("on", "off"))
+    ap.add_argument("what", choices=("status", "android", "linux", "after", "auto"))
+    ap.add_argument("value", nargs="?")
     ap.add_argument("--stay", action="store_true")
     ap.add_argument("--no-reboot", action="store_true")
     a = ap.parse_args()
-    if (a.what == "auto") != bool(a.value):
-        ap.error("on or off goes with auto, and only with auto")
+    values = {"auto": ("on", "off"), "after": ("linux", "android")}.get(a.what, (None,))
+    if a.value not in values:
+        ap.error("%s takes %s" % (a.what, " or ".join(values) if values[0] else "no value"))
     fd = os.open(DEV, os.O_RDONLY if a.what == "status" else os.O_RDWR)
     boot0, spl = read(fd, BOOT0), read(fd, SPL)
     if a.what == "status":
         print("starts next   :", NAME[egon(read(fd, ACTIVE))])
-        print("after Android :", NAME[egon(read(fd, NEXT))] if auto_state(fd) else "Android (the automatic way back is off)")
+        print("after Android :", NAME[after(fd)] if auto_state(fd) else "Android (the automatic way back is off)")
         print("saved copies  : stock boot0 %s, Linux SPL %s" % ("ok" if egon(boot0) == "android" else "DAMAGED",
                                                                 "ok" if egon(spl) == "linux" else "DAMAGED"))
         return 0
     if a.what == "auto":
         auto_set(fd, a.value == "on")
-        print("automatic way back to Linux: " + ("on" if a.value == "on" else "off (come back with to-linux.sh in Android)"))
+        print("automatic way back to Linux: " + ("on" if a.value == "on" else "off (come back with the Linux app or to-linux.sh in Android)"))
+        return 0
+    if a.what == "after":
+        after_set(fd, a.value)
+        print("after Android: " + NAME[a.value])
         return 0
     if egon(spl) != "linux":
         sys.exit("error: the saved Linux SPL (LBA %d) is damaged. Nothing changed." % SPL)
     if a.what == "android":
         if egon(boot0) != "android":
             sys.exit("error: the saved stock boot0 (LBA %d) is damaged. Nothing changed." % BOOT0)
-        once = auto_state(fd) and not a.stay
-        put(fd, NEXT, boot0 if a.stay else spl)
+        stay = a.stay or after(fd) == "android"
+        once = auto_state(fd) and not stay
+        put(fd, NEXT, boot0 if stay else spl)
         put(fd, ACTIVE, boot0)
         skip_standby()
         print("next start: Android" + (" (once, then Linux)" if once else " (until it is changed back)"))

@@ -25,13 +25,14 @@ Android   boot0 ─► stock U-Boot       ─► environment and kernel ─► U
 | 14336 | 64 KiB | environment of the Linux U-Boot |
 | 14464 | 32 KiB | "next": what goes to LBA 16 on the way back from Android |
 | 14528 | 32 KiB | copy of the Linux SPL |
+| 14592 | 1 sector | the setting for what comes after Android; empty means Linux |
 | 24576, 32800 | 1.2 MiB each | the two stock boot packages. The one at 32800 runs on this projector |
 | 73728 | 3.35 GiB | stock partitions 1 to 24, unchanged except for `env_a` and `env_b` |
 | 7095296 | 128 MiB | partition 25, `hy310-boot` |
 | 7357440 | 2048 MiB | partition 26, `hy310-rootfs` |
 | 11551744 | 1815 MiB | partition 27, `UDISK`: Android's data |
 
-LBA 2048 to 14591 is empty in the stock layout, apart from the secure storage. UDISK was partition 25 and is now 27.
+LBA 2048 to 14599 is empty in the stock layout, apart from the secure storage. UDISK was partition 25 and is now 27.
 Android looks for it by name; `check` searches the stock system for `mmcblk0p25` to make sure of that.
 
 `write` first writes everything from LBA 14336 on and compares it. Only then do the boot loaders and the partition tables
@@ -53,8 +54,8 @@ The Linux U-Boot writes RUN1 at every start. The stock boot chain does not use G
 
 ## From Linux to Android
 
-`h713-os android` writes the stock boot0 to LBA 16 and the Linux SPL to "next", sets GP2 to 0xf so that the stock chain
-does not wait for the power key, and restarts.
+`h713-os android` writes the stock boot0 to LBA 16, and to "next" the Linux SPL, or boot0 again if the setting says Android.
+It sets GP2 to 0xf so that the stock chain does not wait for the power key, and restarts.
 
 ## From Android to Linux
 
@@ -99,7 +100,7 @@ reset or power on
       ├─ GP2 is 0 or 2 ──► wait for the power key, then as below
       └─ GP2 is 0xf
          ├─ GP5 is RUN1 ─► clear it ─► Android
-         └─ GP5 is not ──► "next" to LBA 16, GP5 = RUN1, reset ─► Linux
+         └─ GP5 is not ──► "next" to LBA 16, GP5 = RUN1, reset ─► Linux, or Android again if "next" is boot0
 ```
 
 **Why not write the SPL back while Android starts?** The first version did. But Android turns the projector off by writing
@@ -110,6 +111,24 @@ safety net: if Linux starts and finds 2 in GP2, it turns the projector off.
 `h713-os android --stay` writes boot0 to "next" as well, so the way back leads to Android again. `h713-os auto off` restores
 the original `boot_normal` and removes the `h713_` variables.
 
+## The setting and the Android apps
+
+The stock U-Boot only copies "next" to LBA 16. So "Android comes after Android" needs nothing but the stock boot0 in "next";
+a restart then passes through the boot loader twice. "next" cannot remember the choice, though, because the SPL has to go
+there to get out of Android. That is what the sector at LBA 14592 is for: it holds `h713-os after=linux` or
+`h713-os after=android`, padded with zeros. Neither the app nor `h713-os` overwrites it if it holds something else.
+
+| Who | What it writes |
+|---|---|
+| `h713-os after ...` | the setting |
+| Dual boot app, a choice | "next" (SPL or boot0) and the setting. LBA 16 gets the stock boot0 only if the loader there is damaged, or is the SPL although Android should come |
+| Linux app | the SPL to "next", then it restarts. With the way back off, to LBA 16. Nothing if LBA 16 already has the SPL |
+| `h713-os android` | boot0 to LBA 16, and "next" according to the setting |
+| `t08dual.py switch` | "next", LBA 16 and the setting |
+
+The apps use the same places as `h713-os`, read the stock environment to see whether the way back is on, and write nothing
+if a saved boot loader is damaged. They open `/dev/block/mmcblk0` directly; this firmware allows that to every app.
+
 ## What happens when something fails
 
 `tests/boot_sim.py` plays this through. It runs the environment with the command line code of the vendor's U-Boot source on a
@@ -117,9 +136,9 @@ model of the eMMC and the RTC.
 
 | What goes wrong | What follows |
 |---|---|
-| power is cut while Android runs or is off | the projector waits for the power key, then Linux starts |
+| power is cut while Android runs or is off | the projector waits for the power key, then Linux starts, or Android if that is the setting |
 | power is cut while the SPL is written to LBA 16 | the same. The half-written loader is invalid, and the boot ROM takes the stock boot0 at LBA 256 |
-| Android's kernel cannot be started | Linux comes back |
+| Android's kernel cannot be started | Linux comes back. With the setting on Android it does not; use `switch linux` from a PC |
 | GP5 cannot be cleared | Android starts, but turning it off passes through Linux, where `h713-androidoff` finishes the job |
 | the SPL cannot be read or written once | Android starts again; the start after that is Linux |
 

@@ -212,6 +212,7 @@ def main():
                 ("a U-Boot without a command that is needed", "lacks a command", [(32800 * S + 0x9000, b"\0" * 200 + b"MMC write: dev sunxi_flash")]),
                 ("data where the Linux U-Boot goes", "is not empty", [(3000 * S, b"data")]),
                 ("data where the copies go", "is not empty", [(14500 * S, b"data")]),
+                ("data where the setting goes", "is not empty", [(14599 * S, b"data")]),
                 ("a data partition without f2fs", "No f2fs", [(UDISK_OLD * S + 1024, b"\0\0\0\0")]),
                 ("a dump without Android's kernel", "is empty", [(STOCK["boot_a"][0] * S, b"\0" * 8)]),
                 ("a system that uses partition number 25", "mmcblk0p25", [((73728 + 16384 * 40) * S - 5, b"mmcblk0p25 ")])):
@@ -261,6 +262,7 @@ def main():
             works("switch " + to, "switch", to, *device)
             with open(dev, "rb") as f:
                 check("  first stage and next", [stage_kind(get(f, x, 64)) for x in (16, 14464)] == [first, first])
+                check("  the setting for what comes after Android", get(f, 14592, 1) == (b"h713-os after=%s\n" % to.encode()).ljust(S, b"\0"))
 
         # ---- undo
         works("undo", "undo", *device, "--yes", says="Linux alone again")

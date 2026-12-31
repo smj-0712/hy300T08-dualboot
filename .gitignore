@@ -10,6 +10,10 @@
 /dual/
 sunxi-fel
 
+# the Android apps: what build.sh makes, and the key they are signed with
+/android/build/
+*.p12
+
 # logs of a real projector show its addresses
 *.log
 

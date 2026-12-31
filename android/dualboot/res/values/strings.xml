@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">Dual boot</string>
+    <string name="after">What starts after you restart Android or turn it off</string>
+    <string name="linux">Linux</string>
+    <string name="linux_note">The projector goes back to Linux by itself.</string>
+    <string name="android">Android</string>
+    <string name="android_note">Android starts again, a few seconds slower. The Linux app takes you to Linux.\nIf Android ever stops starting, you need a PC to get back.</string>
+    <string name="starts_next">Starts next</string>
+    <string name="saved_loaders">Saved boot loaders</string>
+    <string name="fine">OK</string>
+    <string name="damaged">Damaged: %s</string>
+    <string name="unknown">Unknown, the boot loader is damaged</string>
+    <string name="saved">Saved</string>
+    <string name="no_updates">Do not install Android system updates. They break the dual boot.</string>
+    <string name="differs">Not the same as the setting above. Choose the setting again to apply it.</string>
+    <string name="way_back_off">The automatic way back is off, so Android always starts. To turn it on, run in Linux: h713-os auto on</string>
+    <string name="cannot_switch">Nothing can be changed until the saved boot loaders are repaired from a PC.</string>
+    <string name="not_installed">The dual boot is not installed on this device.</string>
+    <string name="error">Error: %s</string>
+</resources>

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">Linux</string>
+    <string name="switching">Switching to Linux…</string>
+    <string name="press_key">If the screen stays dark, press the power key once.</string>
+    <string name="failed">Could not switch to Linux</string>
+    <string name="restart_refused">Android refused the restart. Restart it yourself, then Linux starts.</string>
+</resources>

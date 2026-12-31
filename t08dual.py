@@ -18,6 +18,7 @@ The first boot loader, 32 KiB at LBA 16, decides what starts.
   LBA   256  copy of the stock boot0 (LBA 16 of the dump, 640 MHz); the boot ROM's second choice if LBA 16 is damaged
   LBA 14464  "next": what the stock U-Boot copies to LBA 16 on the way back from Android
   LBA 14528  copy of the Linux SPL
+  LBA 14592  the setting for what comes after Android (h713-os after, or the Dual boot app); empty means Linux
 The secure storage (LBA 12288-14335: HDCP keys, MAC addresses, serial number) is never written.
 """
 
@@ -37,7 +38,7 @@ import time
 import uuid
 import zlib
 
-VERSION = "1.5"
+VERSION = "1.6"
 SECT = 512
 MIB = 1 << 20
 DISK = 15269888                     # sectors of the T08's eMMC (unit202311 in allwinner-h713-linux)
@@ -46,6 +47,7 @@ LOCK_FIRST, LOCK_LAST = 12288, 14335
 
 STAGE_N = 64                        # first boot loader, 32 KiB
 ACTIVE, BOOT0, NEXT, SPLCOPY = 16, 256, 14464, 14528
+AFTER, AFTER_N = 14592, 8           # one sector is used; 8 are kept free, because the kernel writes 4 KiB at a time
 UBOOT_LBA, UBOOT_N = 2048, 10240
 ENV_LBA, ENV_N = 14336, 128
 HEAD_N = 16384                      # the first 8 MiB go into the backup as they are
@@ -465,10 +467,10 @@ def check_stock(st, ignore_p25=False):
     vb = st.read(g.parts["vendor_boot_" + slot][0], 8)
     note("SELinux: %s" % ("Android starts permissive" if b"androidboot.selinux=permissive" in vb else "no permissive flag in vendor_boot"))
 
-    for a, b, what in ((UBOOT_LBA, LOCK_FIRST, "Linux U-Boot"), (ENV_LBA, SPLCOPY + STAGE_N, "Linux environment and saved copies")):
+    for a, b, what in ((UBOOT_LBA, LOCK_FIRST, "Linux U-Boot"), (ENV_LBA, AFTER + AFTER_N, "Linux environment, saved copies and the setting")):
         if any(st.read(a, b - a)):
             raise Stop("LBA %d-%d is not empty in the dump, but the new layout needs it (%s)." % (a, b - 1, what))
-    good("LBA 2048-12287 and 14336-14591, where the Linux boot loader goes, are empty in the stock layout")
+    good("LBA 2048-12287 and 14336-14599, where the Linux boot loader goes, are empty in the stock layout")
 
     st.udisk = f2fs_used(st.read, UDISK_LBA)
     if not st.udisk:
@@ -963,7 +965,7 @@ def self_check(img, plan):
     if not n:
         raise Stop("Internal error: stock environment")
     tool = projector_file("h713-os")
-    for text in [k + "=" + v for k, v in BACK_VARS] + [BOOT_NORMAL, BOOT_NORMAL_NEW, BACK_CMD, "ACTIVE, BOOT0, NEXT, SPL = %d, %d, %d, %d" % (ACTIVE, BOOT0, NEXT, SPLCOPY)]:
+    for text in [k + "=" + v for k, v in BACK_VARS] + [BOOT_NORMAL, BOOT_NORMAL_NEW, BACK_CMD, "ACTIVE, BOOT0, NEXT, SPL = %d, %d, %d, %d" % (ACTIVE, BOOT0, NEXT, SPLCOPY), "AFTER = %d" % AFTER]:
         if text not in tool:
             raise Stop("Internal error: projector/h713-os does not fit this layout")
     good("the finished layout passed its check")
@@ -1142,10 +1144,12 @@ def cmd_switch(a):
     spl, boot0 = dev.read(SPLCOPY, STAGE_N), dev.read(BOOT0, STAGE_N)
     if egon(spl) != "linux" or egon(boot0) != "android":
         raise Stop("The saved boot loaders are damaged. Run write again.")
-    for lba, data in ((NEXT, spl if a.to == "linux" else boot0), (ACTIVE, spl if a.to == "linux" else boot0)):
+    first = spl if a.to == "linux" else boot0
+    setting = ("h713-os after=%s\n" % a.to).encode().ljust(SECT, b"\0")
+    for lba, data in ((NEXT, first), (ACTIVE, first), (AFTER, setting)):
         dev.write(lba, data)
         dev.flush()
-        if dev.read(lba, STAGE_N) != data:
+        if dev.read(lba, len(data) // SECT) != data:
             raise Stop("LBA %d reads back differently" % lba)
     dev.close()
     say("Next start: %s" % ("Linux" if a.to == "linux" else "Android (until switch linux)"))

@@ -37,16 +37,30 @@ h713-os auto off
 h713-os android
 ```
 
-If Android starts now, [`to-linux.sh`](../projector/to-linux.sh) is the way back to Linux. `h713-os auto on` turns the
+If Android starts now, the Linux app or [`to-linux.sh`](../projector/to-linux.sh) is the way back to Linux. `h713-os auto on` turns the
 automatic way on again.
 
-**Android starts again although you restarted it.** After `h713-os android --stay` or `h713-os auto off` that is intended, and
-`to-linux.sh` is the way back. Otherwise restart it once more. If that does not help either, use `switch linux` from the PC.
+**Android starts again although you restarted it.** With the setting on Android (Dual boot app; `h713-os status` shows
+`after Android : Android`) that is intended: open the Linux app, or choose Linux. It is also intended after
+`h713-os android --stay` or `h713-os auto off`; the Linux app or `to-linux.sh` is the way back. Otherwise restart it once more.
+If that does not help either, use `switch linux` from the PC.
+
+**Android does not start and the setting is Android.** Nothing brings Linux back by itself. Connect the eMMC and run
+`sudo python3 t08dual.py switch linux` with version 1.6 or newer of the script, which also sets the setting back to Linux.
+
+**The setting is gone after a visit to Linux.** `h713-os` in Linux is older than the apps. Replace it with
+[`projector/h713-os`](../projector/h713-os).
+
+**An app says that a saved boot loader is damaged.** Nothing is written then. Check with `h713-os status` in Linux. To repair
+it, connect the eMMC and run `write` again; that empties Android and returns Linux to the state of the backup.
+
+**`adb install` says `INSTALL_FAILED_UPDATE_INCOMPATIBLE`.** The installed app was signed with another key. Run
+`adb uninstall com.smj0712.hy300t08.dualboot` (the Linux app: `...dualboot.linux`) and install again.
 
 **`to-linux.sh` says `write refused`.** Android does not let the ADB shell write to the eMMC. Nothing was changed; use
 `switch linux` from the PC.
 
-**The screen stays dark after `to-linux.sh`.** Press the power key once. The Linux boot loader waits for it, because it does not
+**The screen stays dark after the Linux app or `to-linux.sh`.** Press the power key once. The Linux boot loader waits for it, because it does not
 know that this was a restart.
 
 **The log of Linux says `Timed out waiting for device ... hy310-keys`.** This is expected. The dual boot has no such partition;
